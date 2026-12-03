@@ -520,6 +520,46 @@
       }
     ];
 
+    function extractDriveId(url) {
+      const clean = String(url || "").trim();
+      if (!clean) return "";
+      const m1 = clean.match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (m1) return m1[1];
+      const m2 = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m2) return m2[1];
+      return "";
+    }
+
+    function normalizePhotoUrl(url) {
+      const clean = String(url || "").trim();
+      if (!clean) return "";
+      if (clean.startsWith("data:image/")) return clean;
+      const fileId = extractDriveId(clean);
+      if (fileId) {
+        return `https://lh3.googleusercontent.com/d/${fileId}=w800`;
+      }
+      return clean;
+    }
+
+    function handleImgError(imgEl, fallbackImg) {
+      const step = Number(imgEl.dataset.errStep || "0");
+      const rawSrc = imgEl.getAttribute("src") || "";
+      const fileId = extractDriveId(rawSrc);
+
+      if (step === 0 && fileId) {
+        imgEl.dataset.errStep = "1";
+        imgEl.src = `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`;
+        return;
+      }
+      if (step === 1 && fileId) {
+        imgEl.dataset.errStep = "2";
+        imgEl.src = `https://lh3.googleusercontent.com/d/${fileId}`;
+        return;
+      }
+      imgEl.dataset.errStep = "99";
+      imgEl.src = fallbackImg;
+    }
+
     // =========================================================================
     // NORMALISASI DATA DARI APPS SCRIPT (MENDUKUNG BERBAGAI VARIASI KEY JSON)
     // =========================================================================
@@ -527,6 +567,7 @@
       const stock = Number(raw["Stock Tersedia"] ?? raw.Stock_Tersedia ?? raw.stock ?? 0);
       const minStock = Number(raw.Min_Stock ?? raw.minStock ?? 0);
       const status = raw.Status_Pembelian ?? raw.status ?? (stock <= minStock ? "ORDER" : "SAVE");
+      const rawPhoto = String(raw.Foto_URL ?? raw.foto_url ?? raw.photo ?? "").trim();
       return {
         Kode_Barang: String(raw.Kode_Barang ?? raw.kode ?? raw.code ?? "").trim(),
         Nama_Barang: String(raw.Nama_Barang ?? raw.nama ?? raw.name ?? "").trim(),
@@ -535,7 +576,7 @@
         Min_Stock: minStock,
         Satuan: String(raw.Satuan ?? raw.satuan ?? raw.unit ?? "PCS").trim(),
         Update_Terakhir: String(raw.Update_Terakhir ?? raw.update_terakhir ?? formatSheetTimestamp()),
-        Foto_URL: String(raw.Foto_URL ?? raw.foto_url ?? raw.photo ?? "").trim(),
+        Foto_URL: normalizePhotoUrl(rawPhoto),
         Status_Pembelian: String(status).toUpperCase()
       };
     }
@@ -592,6 +633,38 @@
       localStorage.setItem(CONFIG.STORAGE_KEY_LOGS, JSON.stringify(state.logs));
     }
 
+    function fetchJSONP(url) {
+      return new Promise((resolve, reject) => {
+        const cbName = "stockCallback_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+        const script = document.createElement("script");
+        const sep = url.includes("?") ? "&" : "?";
+
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("Timeout saat memuat JSONP dari Apps Script"));
+        }, 15000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          if (script.parentNode) script.parentNode.removeChild(script);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        }
+
+        window[cbName] = function(data) {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error("Gagal memuat script JSONP dari Apps Script"));
+        };
+
+        script.src = `${url}${sep}callback=${cbName}&_t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
     async function syncWithCloud() {
       if (!CONFIG.APPS_SCRIPT_URL) {
         showToast("Isi CONFIG.APPS_SCRIPT_URL di kode HTML untuk terhubung ke Sheet.");
@@ -600,14 +673,26 @@
       const icon = document.getElementById("sync-icon");
       icon.classList.add("animate-spin", "text-brand-500");
       try {
-        const res = await fetch(CONFIG.APPS_SCRIPT_URL);
-        const data = await res.json();
+        let data;
+        try {
+          const sep = CONFIG.APPS_SCRIPT_URL.includes("?") ? "&" : "?";
+          const res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}_t=${Date.now()}`, {
+            cache: "no-store"
+          });
+          data = await res.json();
+        } catch (fetchErr) {
+          data = await fetchJSONP(CONFIG.APPS_SCRIPT_URL);
+        }
 
-        const rawItems = data.master || data.items || data.Master_Stock || (Array.isArray(data) ? data : []);
-        const rawLogs = data.riwayat || data.logs || data.Riwayat_Stok || [];
+        if (data && data.status === "error") {
+          throw new Error(data.message || "Error dari Apps Script");
+        }
 
-        if (rawItems.length) state.items = rawItems.map(normalizeItem);
-        if (rawLogs.length) state.logs = rawLogs.map(normalizeLog);
+        const rawItems = data.data || data.master || data.items || data.Master_Stock || (Array.isArray(data) ? data : []);
+        const rawLogs = data.logs || data.riwayat || data.Riwayat_Stok || [];
+
+        if (Array.isArray(rawItems) && rawItems.length) state.items = rawItems.map(normalizeItem);
+        if (Array.isArray(rawLogs) && rawLogs.length) state.logs = rawLogs.map(normalizeLog);
 
         saveLocalData();
         renderAll();
@@ -630,6 +715,9 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload)
         });
+        setTimeout(() => {
+          syncWithCloud();
+        }, 1500);
       } catch (err) {
         console.error("Cloud sync error:", err);
       }
@@ -802,7 +890,7 @@
           <div class="bg-white rounded-3xl shadow-xl-card border border-slate-100 overflow-hidden flex flex-col justify-between hover:-translate-y-1 transition-all duration-200">
             <div>
               <div class="relative h-40 bg-slate-100 overflow-hidden">
-                <img src="${imgUrl}" onerror="this.src='${fallbackImg}'" alt="${item.Nama_Barang}" class="w-full h-full object-cover" />
+                <img src="${imgUrl}" referrerpolicy="no-referrer" loading="lazy" onerror="handleImgError(this, '${fallbackImg}')" alt="${item.Nama_Barang}" class="w-full h-full object-cover" />
                 <div class="absolute inset-0 bg-gradient-to-t from-brand-900/65 via-transparent to-transparent"></div>
                 
                 <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
