@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EMS</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -137,7 +138,7 @@
             <span class="w-1.5 h-1.5 rounded-full bg-accent-400"></span>
             <span id="connection-badge">Master_Stock & Riwayat_Stok Sync</span>
           </div>
-        
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
           </p>
 
           <!-- Primary CTA Buttons -->
@@ -191,8 +192,9 @@
             <input type="text" id="search-input" oninput="renderItems()" placeholder="Cari Kode_Barang, Nama_Barang..." class="w-full pl-10 pr-4 py-2.5 rounded-full bg-white border border-slate-200 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 shadow-sm">
             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
           </div>
-          <button onclick="exportCSV()" title="Download CSV" class="p-2.5 rounded-full bg-white border border-slate-200 text-slate-600 hover:text-brand-600 hover:border-brand-300 shadow-sm transition">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <button onclick="openExportModal()" title="Export ke Excel (List & Gambar)" class="px-3.5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span>Excel</span>
           </button>
         </div>
       </div>
@@ -237,6 +239,10 @@
               <option value="IN">Barang Masuk (IN)</option>
               <option value="OUT">Barang Keluar (OUT)</option>
             </select>
+            <button onclick="openExportModal()" class="px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              Export Excel
+            </button>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -262,7 +268,7 @@
   <!-- FOOTER -->
   <footer class="bg-white border-t border-slate-200/70 py-5 mt-12">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-      <p><strong class="text-brand-900">Monitoring Stock-EMS</strong> — By Ahmad Ijaj <strong></strong></p>
+      <p><strong class="text-brand-900">EHWA Monitoring Stock-EMS</strong> — By Ahmad Ijaj <strong></strong></p>
       <p>Google Sheets & Google Drive Apps Script</p>
     </div>
   </footer>
@@ -491,6 +497,59 @@
         <button type="button" onclick="closeImageLightbox()" class="px-4 py-2 rounded-full bg-white text-brand-900 font-bold hover:bg-blue-50 transition">
           Tutup
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: EXPORT EXCEL (LIST & GAMBAR) -->
+  <div id="export-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-lg font-extrabold text-brand-900">Export Data ke Excel</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Download seluruh list Master_Stock, Riwayat_Stok & Foto</p>
+        </div>
+        <button type="button" onclick="closeModal('export-modal')" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <button type="button" id="btn-export-excel-img" onclick="exportExcelWithImages()" class="w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/50 hover:bg-emerald-50 transition flex items-start gap-3.5">
+          <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-extrabold shrink-0">
+            XLS
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="font-bold text-slate-900 text-sm">Excel + Gambar Tersemat (.xls)</h4>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Rekomendasi</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">Semua list <strong>Master_Stock</strong> beserta <strong>foto barang langsung muncul di dalam sel tabel Excel</strong> + ringkasan <strong>Riwayat_Stok</strong>.</p>
+          </div>
+        </button>
+
+        <button type="button" onclick="exportExcelXLSX()" class="w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-brand-400 hover:bg-brand-50/30 transition flex items-start gap-3.5">
+          <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-extrabold shrink-0">
+            XLSX
+          </div>
+          <div class="flex-1">
+            <h4 class="font-bold text-slate-900 text-sm">Excel Multi-Sheet (.xlsx)</h4>
+            <p class="text-xs text-slate-600 mt-1">File Excel standar 2 tab terpisah (<strong>Master_Stock</strong> & <strong>Riwayat_Stok</strong>) lengkap dengan link Foto_URL.</p>
+          </div>
+        </button>
+
+        <button type="button" onclick="exportCSV(); closeModal('export-modal');" class="w-full text-left p-3.5 rounded-2xl border border-slate-200 hover:bg-slate-50 transition flex items-center justify-between">
+          <div>
+            <h4 class="font-bold text-slate-800 text-xs">CSV Standar (.csv)</h4>
+            <p class="text-[11px] text-slate-500">Data tabel Master_Stock tanpa gambar</p>
+          </div>
+          <span class="text-xs font-bold text-brand-600">Unduh &rarr;</span>
+        </button>
+      </div>
+
+      <div id="export-progress" class="hidden mt-4 p-3 rounded-2xl bg-brand-50 border border-brand-100 text-xs text-brand-700 font-semibold flex items-center gap-2.5">
+        <svg class="w-4 h-4 animate-spin shrink-0 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <span id="export-progress-text">Menyiapkan data & mengunduh gambar...</span>
       </div>
     </div>
   </div>
@@ -1566,8 +1625,293 @@
       }
     }
 
+    function openExportModal() {
+      document.getElementById("export-progress").classList.add("hidden");
+      document.getElementById("export-modal").classList.remove("hidden");
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function imageUrlToThumbnailDataUrl(url, size = 120) {
+      return new Promise(resolve => {
+        const clean = String(url || "").trim();
+        if (!clean) {
+          resolve("");
+          return;
+        }
+        if (clean.startsWith("data:image/")) {
+          resolve(clean);
+          return;
+        }
+
+        const fileId = extractDriveId(clean);
+        const candidates = fileId
+          ? [
+              `https://lh3.googleusercontent.com/d/${fileId}=w300`,
+              `https://drive.google.com/thumbnail?id=${fileId}&sz=w300`,
+              clean
+            ]
+          : [clean];
+
+        let idx = 0;
+        function tryNext() {
+          if (idx >= candidates.length) {
+            resolve("");
+            return;
+          }
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.referrerPolicy = "no-referrer";
+          const timer = setTimeout(() => {
+            idx++;
+            tryNext();
+          }, 5000);
+
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              const canvas = document.createElement("canvas");
+              const ratio = Math.min(size / img.width, size / img.height, 1);
+              canvas.width = Math.max(1, Math.round(img.width * ratio));
+              canvas.height = Math.max(1, Math.round(img.height * ratio));
+              const ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL("image/jpeg", 0.8));
+            } catch (e) {
+              idx++;
+              tryNext();
+            }
+          };
+
+          img.onerror = () => {
+            clearTimeout(timer);
+            idx++;
+            tryNext();
+          };
+
+          img.src = candidates[idx];
+        }
+
+        tryNext();
+      });
+    }
+
+    async function exportExcelWithImages() {
+      const progressBox = document.getElementById("export-progress");
+      const progressText = document.getElementById("export-progress-text");
+      const btn = document.getElementById("btn-export-excel-img");
+
+      progressBox.classList.remove("hidden");
+      btn.disabled = true;
+
+      try {
+        const total = state.items.length;
+        const enrichedItems = [];
+
+        for (let idx = 0; idx < total; idx++) {
+          const item = state.items[idx];
+          progressText.textContent = `Memproses foto ${idx + 1} dari ${total}: ${item.Kode_Barang}...`;
+          const thumbDataUrl = await imageUrlToThumbnailDataUrl(item.Foto_URL, 110);
+          enrichedItems.push({ ...item, _thumbDataUrl: thumbDataUrl });
+        }
+
+        progressText.textContent = "Menyusun file Excel (.xls) dengan gambar...";
+
+        const itemRowsHtml = enrichedItems.map((item, i) => {
+          const isOrder = item.Status_Pembelian === "ORDER" || item["Stock Tersedia"] <= item.Min_Stock;
+          const statusLabel = isOrder ? "ORDER" : "SAVE";
+          const statusBg = isOrder ? "#fee2e2" : "#dcfce7";
+          const statusColor = isOrder ? "#b91c1c" : "#15803d";
+          const imgSrc = item._thumbDataUrl || item.Foto_URL || "";
+          const imgCell = imgSrc
+            ? `<img src="${escapeHtml(imgSrc)}" width="84" height="84" style="object-fit:cover;" />`
+            : `<span style="color:#94a3b8;font-size:10px;">Tidak ada foto</span>`;
+
+          return `
+            <tr style="height:74pt;vertical-align:middle;">
+              <td style="border:1px solid #cbd5e1;text-align:center;">${i + 1}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;vertical-align:middle;width:96px;">${imgCell}</td>
+              <td style="border:1px solid #cbd5e1;font-weight:bold;mso-number-format:'\@';">${escapeHtml(item.Kode_Barang)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(item.Nama_Barang)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${escapeHtml(item.Kategori)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:right;font-weight:bold;">${item["Stock Tersedia"]}</td>
+              <td style="border:1px solid #cbd5e1;text-align:right;">${item.Min_Stock}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${escapeHtml(item.Satuan)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;font-weight:bold;background:${statusBg};color:${statusColor};">${statusLabel}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;mso-number-format:'\@';">${escapeHtml(item.Update_Terakhir || "-")}</td>
+              <td style="border:1px solid #cbd5e1;font-size:10px;">${item.Foto_URL ? `<a href="${escapeHtml(item.Foto_URL)}">Lihat Foto</a>` : "-"}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const logRowsHtml = state.logs.map((log, i) => {
+          const isIn = log.Tipe === "IN";
+          return `
+            <tr>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${i + 1}</td>
+              <td style="border:1px solid #cbd5e1;mso-number-format:'\@';">${escapeHtml(log.Waktu)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;font-weight:bold;color:${isIn ? "#15803d" : "#b45309"};">${escapeHtml(log.Tipe)}</td>
+              <td style="border:1px solid #cbd5e1;mso-number-format:'\@';">${escapeHtml(log.Kode_Barang)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(log.Nama_Barang)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:right;font-weight:bold;">${log.Qty}</td>
+              <td style="border:1px solid #cbd5e1;text-align:right;">${log.Stok_Akhir}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(log.Keterangan || "-")}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const excelHtml = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office"
+                xmlns:x="urn:schemas-microsoft-com:office:excel"
+                xmlns="http://www.w3.org/TR/REC-html40">
+          <head>
+            <meta charset="UTF-8" />
+            <!--[if gte mso 9]>
+            <xml>
+              <x:ExcelWorkbook>
+                <x:ExcelWorksheets>
+                  <x:ExcelWorksheet>
+                    <x:Name>Master_Stock_Foto</x:Name>
+                    <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
+                  </x:ExcelWorksheet>
+                </x:ExcelWorksheets>
+              </x:ExcelWorkbook>
+            </xml>
+            <![endif]-->
+            <style>
+              body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
+              table { border-collapse: collapse; }
+              th { background-color: #002966; color: #ffffff; font-weight: bold; border: 1px solid #001538; padding: 8px; }
+              td { padding: 6px; }
+            </style>
+          </head>
+          <body>
+            <h2 style="color:#002966;margin-bottom:4px;">EHWA MONITORING STOCK (EMS) — MASTER STOCK & FOTO</h2>
+            <p style="color:#475569;font-size:10pt;margin-top:0;">Diekspor pada: ${escapeHtml(formatSheetTimestamp())} | Total Item: ${state.items.length}</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Foto_Barang</th>
+                  <th>Kode_Barang</th>
+                  <th>Nama_Barang</th>
+                  <th>Kategori</th>
+                  <th>Stock Tersedia</th>
+                  <th>Min_Stock</th>
+                  <th>Satuan</th>
+                  <th>Status_Pembelian</th>
+                  <th>Update_Terakhir</th>
+                  <th>Link_Foto</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemRowsHtml}
+              </tbody>
+            </table>
+
+            <br/><br/>
+            <h3 style="color:#002966;margin-bottom:4px;">RIWAYAT STOK (IN / OUT)</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Waktu</th>
+                  <th>Tipe</th>
+                  <th>Kode_Barang</th>
+                  <th>Nama_Barang</th>
+                  <th>Qty</th>
+                  <th>Stok_Akhir</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${logRowsHtml}
+              </tbody>
+            </table>
+          </body>
+          </html>
+        `;
+
+        const blob = new Blob(["\ufeff" + excelHtml], {
+          type: "application/vnd.ms-excel;charset=utf-8;"
+        });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `EMS_Master_Stock_Gambar_${new Date().toISOString().slice(0, 10)}.xls`;
+        link.click();
+
+        closeModal("export-modal");
+        showToast("File Excel (.xls) beserta list & gambar berhasil diunduh!");
+      } catch (err) {
+        console.error(err);
+        showToast("Gagal membuat file Excel bergambar");
+      } finally {
+        btn.disabled = false;
+        progressBox.classList.add("hidden");
+      }
+    }
+
+    function exportExcelXLSX() {
+      if (typeof XLSX === "undefined") {
+        showToast("Library XLSX belum termuat, gunakan opsi Excel + Gambar (.xls)");
+        return;
+      }
+
+      const masterData = state.items.map((item, idx) => ({
+        No: idx + 1,
+        Kode_Barang: item.Kode_Barang,
+        Nama_Barang: item.Nama_Barang,
+        Kategori: item.Kategori,
+        "Stock Tersedia": item["Stock Tersedia"],
+        Min_Stock: item.Min_Stock,
+        Satuan: item.Satuan,
+        Status_Pembelian: (item.Status_Pembelian === "ORDER" || item["Stock Tersedia"] <= item.Min_Stock) ? "ORDER" : "SAVE",
+        Update_Terakhir: item.Update_Terakhir || "-",
+        Foto_URL: item.Foto_URL || ""
+      }));
+
+      const logData = state.logs.map((log, idx) => ({
+        No: idx + 1,
+        Waktu: log.Waktu,
+        Tipe: log.Tipe,
+        Kode_Barang: log.Kode_Barang,
+        Nama_Barang: log.Nama_Barang,
+        Qty: log.Qty,
+        Stok_Akhir: log.Stok_Akhir,
+        Keterangan: log.Keterangan || "-"
+      }));
+
+      const wb = XLSX.utils.book_new();
+      const wsMaster = XLSX.utils.json_to_sheet(masterData);
+      wsMaster["!cols"] = [
+        { wch: 5 }, { wch: 18 }, { wch: 32 }, { wch: 15 },
+        { wch: 15 }, { wch: 12 }, { wch: 10 }, { wch: 18 },
+        { wch: 18 }, { wch: 45 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsMaster, "Master_Stock");
+
+      const wsLogs = XLSX.utils.json_to_sheet(logData.length ? logData : [{ Info: "Belum ada riwayat stok" }]);
+      wsLogs["!cols"] = [
+        { wch: 5 }, { wch: 18 }, { wch: 10 }, { wch: 18 },
+        { wch: 32 }, { wch: 10 }, { wch: 12 }, { wch: 30 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsLogs, "Riwayat_Stok");
+
+      XLSX.writeFile(wb, `EMS_Master_Stock_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      closeModal("export-modal");
+      showToast("File Excel (.xlsx) Multi-Sheet berhasil diunduh!");
+    }
+
     function exportCSV() {
-      const headers = ["Kode_Barang", "Nama_Barang", "Kategori", "Stock Tersedia", "Min_Stock", "Satuan", "Update_Terakhir", "Status_Pembelian"];
+      const headers = ["Kode_Barang", "Nama_Barang", "Kategori", "Stock Tersedia", "Min_Stock", "Satuan", "Update_Terakhir", "Status_Pembelian", "Foto_URL"];
       const rows = state.items.map(i => [
         `"${i.Kode_Barang}"`,
         `"${i.Nama_Barang}"`,
@@ -1576,10 +1920,11 @@
         i.Min_Stock,
         i.Satuan,
         `"${i.Update_Terakhir}"`,
-        i.Status_Pembelian
+        i.Status_Pembelian,
+        `"${i.Foto_URL || ""}"`
       ]);
       const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download = `Master_Stock_${new Date().toISOString().slice(0, 10)}.csv`;
