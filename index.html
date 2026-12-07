@@ -139,6 +139,10 @@
             <span id="connection-badge">Master_Stock & Riwayat_Stok Sync</span>
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+            EHWA Monitoring Stock — Kontrol Stok & Tooling
+          </h1>
+          <p class="text-blue-100 text-sm sm:text-base mt-1.5">
+            Sinkron langsung dengan tab <strong>Master_Stock</strong> dan <strong>Riwayat_Stok</strong>, lengkap dengan status pembelian (SAVE / ORDER) dan foto Google Drive.
           </p>
 
           <!-- Primary CTA Buttons -->
@@ -796,7 +800,7 @@
       });
     }
 
-    async function syncWithCloud() {
+    async function syncWithCloud(opts = {}) {
       if (!CONFIG.APPS_SCRIPT_URL) {
         showToast("Isi CONFIG.APPS_SCRIPT_URL di kode HTML untuk terhubung ke Sheet.");
         return;
@@ -822,23 +826,48 @@
         const rawItems = data.data || data.master || data.items || data.Master_Stock || (Array.isArray(data) ? data : []);
         const rawLogs = data.logs || data.riwayat || data.Riwayat_Stok || [];
 
-        if (Array.isArray(rawItems) && rawItems.length) state.items = rawItems.map(normalizeItem);
-        if (Array.isArray(rawLogs) && rawLogs.length) state.logs = rawLogs.map(normalizeLog);
+        if (Array.isArray(rawItems) && rawItems.length) {
+          const cloudItems = rawItems.map(normalizeItem);
+          if (opts.preserveLocalNew && pendingRecentCodes.size > 0) {
+            const cloudCodes = new Set(cloudItems.map(i => i.Kode_Barang.trim().toUpperCase()));
+            const missingRecent = state.items.filter(localItem => {
+              const code = localItem.Kode_Barang.trim().toUpperCase();
+              return pendingRecentCodes.has(code) && !cloudCodes.has(code);
+            });
+            state.items = [...missingRecent, ...cloudItems];
+            cloudCodes.forEach(c => pendingRecentCodes.delete(c));
+          } else {
+            state.items = cloudItems;
+            pendingRecentCodes.clear();
+          }
+        }
+        if (Array.isArray(rawLogs) && rawLogs.length) {
+          state.logs = rawLogs.map(normalizeLog);
+        }
 
         saveLocalData();
         renderAll();
         document.getElementById("connection-badge").textContent = "Master_Stock & Riwayat_Stok Terhubung";
-        showToast("Data berhasil disinkronkan dari Google Sheets");
+        if (!opts.silent) {
+          showToast("Data berhasil disinkronkan dari Google Sheets");
+        }
       } catch (err) {
         console.error(err);
-        showToast("Gagal menarik data dari Apps Script, cek URL/izin deploy");
+        if (!opts.silent) {
+          showToast("Gagal menarik data dari Apps Script, cek URL/izin deploy");
+        }
       } finally {
         icon.classList.remove("animate-spin", "text-brand-500");
       }
     }
 
+    let pendingRecentCodes = new Set();
+
     async function postToCloud(payload) {
       if (!CONFIG.APPS_SCRIPT_URL) return;
+      if (payload && payload.kode) {
+        pendingRecentCodes.add(String(payload.kode).trim().toUpperCase());
+      }
       try {
         await fetch(CONFIG.APPS_SCRIPT_URL, {
           method: "POST",
@@ -847,8 +876,8 @@
           body: JSON.stringify(payload)
         });
         setTimeout(() => {
-          syncWithCloud();
-        }, 1500);
+          syncWithCloud({ preserveLocalNew: true });
+        }, 3500);
       } catch (err) {
         console.error("Cloud sync error:", err);
       }
@@ -1328,7 +1357,17 @@
           Foto_URL: photoBase64,
           Status_Pembelian: statusPembelian
         };
-        state.items.unshift(newItem);
+        const existingIdx = state.items.findIndex(i => i.Kode_Barang.trim().toUpperCase() === kode);
+        if (existingIdx > -1) {
+          state.items[existingIdx] = newItem;
+        } else {
+          state.items.unshift(newItem);
+        }
+        state.selectedCategory = "ALL";
+        state.activeTab = "catalog";
+        switchTab("catalog");
+        const searchEl = document.getElementById("search-input");
+        if (searchEl) searchEl.value = "";
 
         // Otomatis catat "Stok awal item baru" di Riwayat_Stok sesuai pola data Anda
         state.logs.unshift({
