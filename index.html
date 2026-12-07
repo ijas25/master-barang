@@ -139,11 +139,7 @@
             <span id="connection-badge">Master_Stock & Riwayat_Stok Sync</span>
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-            EHWA Monitoring Stock — Kontrol Stok & Tooling
-          </h1>
-          <p class="text-blue-100 text-sm sm:text-base mt-1.5">
-            Sinkron langsung dengan tab <strong>Master_Stock</strong> dan <strong>Riwayat_Stok</strong>, lengkap dengan status pembelian (SAVE / ORDER) dan foto Google Drive.
-          </p>
+            
 
           <!-- Primary CTA Buttons -->
           <div class="flex flex-wrap items-center gap-3 mt-5">
@@ -699,8 +695,8 @@
     // NORMALISASI DATA DARI APPS SCRIPT (MENDUKUNG BERBAGAI VARIASI KEY JSON)
     // =========================================================================
     function normalizeItem(raw) {
-      const stock = Number(raw["Stock Tersedia"] ?? raw.Stock_Tersedia ?? raw.stock ?? 0);
-      const minStock = Number(raw.Min_Stock ?? raw.minStock ?? 0);
+      const stock = Number(raw["Stock Tersedia"] ?? raw.Stock_Tersedia ?? raw.Stok ?? raw.stok ?? raw.stock ?? 0);
+      const minStock = Number(raw.Min_Stock ?? raw.Min_Stok ?? raw.min_stok ?? raw.minStock ?? 0);
       const status = raw.Status_Pembelian ?? raw.status ?? (stock <= minStock ? "ORDER" : "SAVE");
       const rawPhoto = String(raw.Foto_URL ?? raw.foto_url ?? raw.photo ?? "").trim();
       return {
@@ -863,21 +859,78 @@
 
     let pendingRecentCodes = new Set();
 
+    function mapPayloadForAppsScript(payload) {
+      if (!payload || typeof payload !== "object") return payload;
+      const act = String(payload.action || "").toUpperCase();
+      const rawPhoto = payload.photoBase64 || payload.foto_base64 || "";
+      const safePhoto = rawPhoto.length > 450000 ? "" : rawPhoto;
+
+      if (act === "ADD" || act === "ADD_ITEM") {
+        return {
+          action: "ADD_ITEM",
+          kode: payload.kode,
+          nama: payload.nama,
+          kategori: payload.kategori || "Umum",
+          stok: Number(payload.stok ?? payload.stock ?? 0),
+          min_stok: Number(payload.min_stok ?? payload.minStock ?? 0),
+          satuan: payload.satuan || "PCS",
+          foto_base64: safePhoto,
+          foto_mime: payload.foto_mime || "image/jpeg"
+        };
+      }
+
+      if (act === "EDIT" || act === "EDIT_ITEM") {
+        return {
+          action: "EDIT_ITEM",
+          kode_lama: payload.kode_lama || payload.originalCode || payload.kode,
+          kode: payload.kode,
+          nama: payload.nama,
+          kategori: payload.kategori,
+          stok: Number(payload.stok ?? payload.stock ?? 0),
+          min_stok: Number(payload.min_stok ?? payload.minStock ?? 0),
+          satuan: payload.satuan,
+          note: payload.note || "Stock opname / koreksi edit item",
+          foto_base64: safePhoto,
+          foto_mime: payload.foto_mime || "image/jpeg"
+        };
+      }
+
+      if (act === "DELETE" || act === "DELETE_ITEM") {
+        return {
+          action: "DELETE_ITEM",
+          kode: payload.kode
+        };
+      }
+
+      if (act === "TRANSACTION" || act === "UPDATE_STOCK") {
+        return {
+          action: "UPDATE_STOCK",
+          kode: payload.kode,
+          type: String(payload.type || payload.tipe || "IN").toUpperCase(),
+          qty: Number(payload.qty || 0),
+          note: payload.note || payload.keterangan || ""
+        };
+      }
+
+      return payload;
+    }
+
     async function postToCloud(payload) {
       if (!CONFIG.APPS_SCRIPT_URL) return;
       if (payload && payload.kode) {
         pendingRecentCodes.add(String(payload.kode).trim().toUpperCase());
       }
       try {
+        const mappedPayload = mapPayloadForAppsScript(payload);
         await fetch(CONFIG.APPS_SCRIPT_URL, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(mappedPayload)
         });
         setTimeout(() => {
-          syncWithCloud({ preserveLocalNew: true });
-        }, 3500);
+          syncWithCloud({ preserveLocalNew: true, silent: true });
+        }, 4000);
       } catch (err) {
         console.error("Cloud sync error:", err);
       }
@@ -1018,9 +1071,11 @@
       const isUser = state.role === "USER";
 
       const filtered = state.items.filter(item => {
-        const isOrder = item.Status_Pembelian === "ORDER" || item["Stock Tersedia"] <= item.Min_Stock;
+        const stockNum = Number(item["Stock Tersedia"] || 0);
+        const minNum = Number(item.Min_Stock || 0);
+        const isOrder = String(item.Status_Pembelian || "").toUpperCase() === "ORDER" || stockNum <= minNum;
         const matchTab = state.activeTab === "critical" ? isOrder : true;
-        const matchCat = state.selectedCategory === "ALL" || item.Kategori === state.selectedCategory;
+        const matchCat = state.selectedCategory === "ALL" || String(item.Kategori || "").toLowerCase() === String(state.selectedCategory || "").toLowerCase();
         const matchSearch =
           item.Nama_Barang.toLowerCase().includes(query) ||
           item.Kode_Barang.toLowerCase().includes(query) ||
@@ -1294,7 +1349,13 @@
       const originalCode = document.getElementById("item-original-code").value;
       if (originalCode && state.role !== "USER") return;
 
-      const photoBase64 = await getPhotoDataFromField("item-photo");
+      let photoBase64 = "";
+      try {
+        photoBase64 = await getPhotoDataFromField("item-photo");
+      } catch (imgErr) {
+        console.warn("Gagal memproses foto item:", imgErr);
+        photoBase64 = "";
+      }
       const waktu = formatSheetTimestamp();
 
       const kode = document.getElementById("item-code").value.trim().toUpperCase();
